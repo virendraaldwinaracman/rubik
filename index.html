@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pemecah Rubik 3×3</title>
+<meta name="claude:search" content="Pemecah Rubik 3×3. Scan keenam sisi kubus dengan kamera atau isi warna manual, lalu hitung langkah penyelesaian dengan algoritma Kociemba dua fase (library cubejs) dan ikuti langkahnya satu per satu. Mirip aplikasi Rubik solver / cube solver.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f4f1ea;--card:#fffdf8;--ink:#1c1b19;--mute:#6f6a60;--line:#ddd7c9;--acc:#1c1b19;--accink:#fffdf8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151512;--card:#1e1d19;--ink:#efeadf;--mute:#9a9486;--line:#34312a;--acc:#efeadf;--accink:#151512}}
+:root[data-theme="dark"]{--bg:#151512;--card:#1e1d19;--ink:#efeadf;--mute:#9a9486;--line:#34312a;--acc:#efeadf;--accink:#151512}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 20px;font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px;font-weight:600}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 14px;border-radius:10px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cam{position:relative;width:100%;aspect-ratio:1;background:#000;border-radius:10px;overflow:hidden;margin-bottom:10px;display:none}
+.cam video{width:100%;height:100%;object-fit:cover}
+.cam .g{position:absolute;left:20%;top:20%;width:60%;height:60%;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);border:2px solid #fff}
+.cam .g i{border:1px solid rgba(255,255,255,.7)}
+#guide{font-size:15px;margin:0 0 10px}
+#net{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,auto);gap:6px;max-width:360px;margin:0 auto}
+.f{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:2px;aspect-ratio:1}
+.f b{border-radius:3px;border:1px solid rgba(0,0,0,.35);background:#8884}
+.pal{display:flex;gap:8px;margin-top:12px;justify-content:center}
+.pal span{width:34px;height:34px;border-radius:8px;border:2px solid var(--line);cursor:pointer}
+.pal span.on{outline:3px solid var(--ink);outline-offset:1px}
+.msg{color:var(--mute);font-size:14px;margin:10px 0 0;min-height:20px}
+.msg.err{color:#c0392b}
+#cur{font-size:64px;font-weight:700;text-align:center;line-height:1.1;margin:6px 0;font-variant-numeric:tabular-nums}
+#hint{text-align:center;color:var(--mute);margin:0 0 12px;min-height:24px}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+#chips span{padding:3px 8px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-variant-numeric:tabular-nums}
+#chips span.on{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+#chips span.dn{opacity:.4}
+.help{font-size:13px;color:var(--mute);margin:10px 0 0}
+.stage{height:270px;perspective:900px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;user-select:none}
+#cube3{transform-style:preserve-3d;position:relative;width:0;height:0}
+.d,.s{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;backface-visibility:hidden}
+.d{background:#111}
+.s{border-radius:8px;box-shadow:inset 0 0 0 3px #111}
+</style>
+</head>
+<body>
+<main>
+<h1>Pemecah Rubik 3×3</h1>
+<p class="sub">Scan keenam sisi, cek warnanya, lalu ikuti langkah penyelesaiannya.</p>
+
+<section>
+<h2>1 · Scan</h2>
+<p id="guide"></p>
+<div class="cam" id="cam"><video id="v" playsinline muted></video><div class="g"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="row">
+<button class="p" id="bCam">Buka kamera</button>
+<button id="bShot" disabled>Ambil sisi</button>
+<button id="bUndo" disabled>Ulang sisi terakhir</button>
+</div>
+<p class="msg" id="camMsg"></p>
+</section>
+
+<section>
+<h2>2 · Cek &amp; koreksi warna</h2>
+<div id="net"></div>
+<div class="pal" id="pal"></div>
+<p class="help">Pilih warna, lalu ketuk kotak yang salah. Kotak tengah tidak bisa diubah. Tanpa kamera, kamu bisa isi semua kotak secara manual.</p>
+</section>
+
+<section>
+<h2>Pratinjau 3D · geser untuk memutar</h2>
+<div class="stage" id="stage"><div id="cube3"></div></div>
+</section>
+
+<section>
+<h2>3 · Selesaikan</h2>
+<div class="row"><button class="p" id="bSolve">Cari solusi</button><button id="bReset">Reset semua</button></div>
+<p class="msg" id="sMsg"></p>
+<div id="play" style="display:none">
+<div id="cur"></div><p id="hint"></p>
+<div class="row" style="justify-content:center"><button id="bPrev">← Mundur</button><button class="p" id="bNext">Lanjut →</button><button id="bAuto">▶ Otomatis</button></div>
+<div id="chips"></div>
+<p class="help">Pegang kubus seperti saat scan: sisi depan (F) menghadap kamu, sisi atas (U) di atas. Huruf saja = putar 90° searah jarum jam melihat sisi itu, tanda ' = berlawanan, angka 2 = 180°.</p>
+</div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js"></script>
+<script>
+const ORD=['U','R','F','D','L','B'];
+const STD={U:'#f2f2f2',R:'#d62828',F:'#2a9d3f',D:'#f4d21f',L:'#f77f00',B:'#1d5fd1'};
+const NAME={U:'atas',R:'kanan',F:'depan',D:'bawah',L:'kiri',B:'belakang'};
+const SEQ=['F','R','B','L','U','D'];
+const GUIDE={
+F:'Sisi <b>depan</b>: pegang kubus dengan sisi apa saja menghadap kamera. Ini jadi patokan "depan".',
+R:'Putar kubus ke kiri, sisi <b>kanan</b> sekarang menghadap kamera. Sisi atas tetap di atas.',
+B:'Putar ke kiri sekali lagi, sisi <b>belakang</b> menghadap kamera. Sisi atas tetap di atas.',
+L:'Putar ke kiri lagi, sisi <b>kiri</b> menghadap kamera. Sisi atas tetap di atas.',
+U:'Kembali ke posisi depan, lalu miringkan kubus ke arahmu sampai sisi <b>atas</b> menghadap kamera.',
+D:'Kembali ke posisi depan, lalu miringkan bagian bawah ke arahmu sampai sisi <b>bawah</b> menghadap kamera.'};
+const $=id=>document.getElementById(id);
+let cols={...STD},grid=Array(54).fill(null),raw={},done=[],pal='U',stream=null,solving=false,moves=[],mi=0,inited=false;
+
+function reset(){cols={...STD};grid=Array(54).fill(null);raw={};done=[];
+ ORD.forEach((f,i)=>grid[i*9+4]=f);moves=[];mi=0;$('play').style.display='none';$('sMsg').textContent='';draw();guide()}
+function guide(){const n=done.length;$('guide').innerHTML=n<6?`Sisi ${n+1} dari 6 — `+GUIDE[SEQ[n]]:'Semua sisi sudah discan. Periksa warna di bawah, lalu cari solusi.';
+ $('bShot').disabled=!stream||n>=6;$('bUndo').disabled=n===0}
+
+// net
+const POS={U:[0,1],L:[1,0],F:[1,1],R:[1,2],B:[1,3],D:[2,1]};
+function draw(){const net=$('net');net.innerHTML='';
+ ORD.forEach((f,fi)=>{const d=document.createElement('div');d.className='f';d.style.gridRow=POS[f][0]+1;d.style.gridColumn=POS[f][1]+1;
+  for(let k=0;k<9;k++){const b=document.createElement('b'),v=grid[fi*9+k];b.style.background=v?cols[v]:'';
+   b.onclick=()=>{if(k===4)return;grid[fi*9+k]=pal;moves=[];$('play').style.display='none';draw()};d.appendChild(b)}
+  net.appendChild(d)});
+ const p=$('pal');p.innerHTML='';ORD.forEach(f=>{const s=document.createElement('span');s.style.background=cols[f];s.title=NAME[f];
+  if(f===pal)s.className='on';s.onclick=()=>{pal=f;draw()};p.appendChild(s)});build3d()}
+
+// color
+function lab(r,g,b){const f=c=>{c/=255;return c>.04045?Math.pow((c+.055)/1.055,2.4):c/12.92};
+ const R=f(r),G=f(g),B=f(b);let x=(R*.4124+G*.3576+B*.1805)/.95047,y=R*.2126+G*.7152+B*.0722,z=(R*.0193+G*.1192+B*.9505)/1.08883;
+ const t=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;x=t(x);y=t(y);z=t(z);return[116*y-16,500*(x-y),200*(y-z)]}
+const dist=(a,b)=>(a[0]-b[0])**2*.6+(a[1]-b[1])**2+(a[2]-b[2])**2;
+function classify(){const cen={};done.forEach(f=>{const c=raw[f][4];cen[f]=lab(...c);cols[f]=`rgb(${c.map(Math.round)})`});
+ done.forEach(f=>{const fi=ORD.indexOf(f);raw[f].forEach((c,k)=>{if(k===4)return;const L=lab(...c);let best=null,bd=1e9;
+  for(const g in cen){const d=dist(L,cen[g]);if(d<bd){bd=d;best=g}}grid[fi*9+k]=best})});draw()}
+
+// camera
+$('bCam').onclick=async()=>{const m=$('camMsg');m.className='msg';
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+  $('v').srcObject=stream;await $('v').play();$('cam').style.display='block';$('bCam').disabled=true;m.textContent='Kamera aktif. Pas-kan kubus ke dalam kotak putih.';guide()}
+ catch(e){m.className='msg err';m.textContent='Kamera tidak bisa dibuka di sini. Isi warna manual lewat langkah 2.'}};
+$('bShot').onclick=()=>{const v=$('v'),f=SEQ[done.length];if(!v.videoWidth)return;
+ const s=Math.min(v.videoWidth,v.videoHeight),sx=(v.videoWidth-s)/2,sy=(v.videoHeight-s)/2;
+ const c=document.createElement('canvas');c.width=c.height=s;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,sx,sy,s,s,0,0,s,s);
+ const o=s*.2,w=s*.6/3,cells=[];
+ for(let r=0;r<3;r++)for(let q=0;q<3;q++){const pw=w*.3,px=o+q*w+(w-pw)/2,py=o+r*w+(w-pw)/2;
+  const d=x.getImageData(px,py,pw,pw).data;let R=0,G=0,B=0,n=d.length/4;for(let i=0;i<d.length;i+=4){R+=d[i];G+=d[i+1];B+=d[i+2]}cells.push([R/n,G/n,B/n])}
+ raw[f]=cells;done.push(f);classify();guide()};
+$('bUndo').onclick=()=>{const f=done.pop();if(!f)return;delete raw[f];const fi=ORD.indexOf(f);cols[f]=STD[f];
+ for(let k=0;k<9;k++)grid[fi*9+k]=k===4?f:null;classify();guide()};
+$('bReset').onclick=reset;
+
+// solve
+$('bSolve').onclick=()=>{const m=$('sMsg');m.className='msg';
+ if(solving)return;if(typeof Cube==='undefined'){m.className='msg err';m.textContent='Library solver gagal dimuat. Cek koneksi internet lalu muat ulang halaman.';return}
+ if(grid.some(v=>!v)){m.className='msg err';m.textContent='Masih ada kotak kosong. Scan semua sisi atau isi manual.';return}
+ for(const f of ORD){const n=grid.filter(v=>v===f).length;if(n!==9){m.className='msg err';m.textContent=`Warna "${NAME[f]}" ada ${n} kotak, seharusnya 9. Koreksi dulu di langkah 2.`;return}}
+ solving=true;m.textContent=inited?'Menghitung…':'Menyiapkan tabel solver, tunggu beberapa detik…';
+ setTimeout(()=>{try{if(!inited){Cube.initSolver();inited=true}
+  const sol=Cube.fromString(grid.join('')).solve().trim();
+  moves=sol?sol.split(/\s+/):[];mi=0;
+  if(!moves.length){m.textContent='Kubus ini sudah selesai.';$('play').style.display='none'}
+  else{m.textContent=`${moves.length} langkah.`;$('play').style.display='block';build3d(true);step(0)}}
+  catch(e){m.className='msg err';m.textContent='Susunan warna tidak valid (mustahil terjadi pada rubik asli). Biasanya ada satu atau dua kotak yang salah warna atau sudut yang tertukar.'}
+  solving=false},60)};
+const HINT={U:'atas',D:'bawah',F:'depan',B:'belakang',L:'kiri',R:'kanan'};
+function step(d){if(busy)return;if(d===1&&mi<moves.length)turn(moves[mi],1);else if(d===-1&&mi>0)turn(moves[mi-1],-1);mi=Math.max(0,Math.min(moves.length,mi+d));
+ const ch=$('chips');ch.innerHTML='';moves.forEach((mv,i)=>{const s=document.createElement('span');s.textContent=mv;s.className=i<mi?'dn':i===mi?'on':'';ch.appendChild(s)});
+ if(mi>=moves.length){$('cur').textContent='✓';$('hint').textContent='Selesai. Kubus sudah rapi.';return}
+ const mv=moves[mi];$('cur').textContent=mv;
+ $('hint').textContent=`Putar sisi ${HINT[mv[0]]} ${mv[1]==='2'?'180°':mv[1]==="'"?'90° berlawanan jarum jam':'90° searah jarum jam'}`}
+// 3D
+const AX={U:[0,1,0],D:[0,-1,0],F:[0,0,1],B:[0,0,-1],R:[1,0,0],L:[-1,0,0]},S=46;
+let all=[],busy=false,vx=-26,vy=-38,tm=null,dr=null;
+const cube3=$('cube3'),stage=$('stage');
+function view(){cube3.style.transform=`rotateX(${vx}deg) rotateY(${vy}deg)`}
+function mk(c,bg){const e=document.createElement('div');e.className=c;if(bg)e.style.background=bg;cube3.appendChild(e);return e}
+function pn(fi,k){const r=(k/3|0),c=k%3,f=ORD[fi];
+ return f==='U'?[[c-1,1,r-1],[0,1,0]]:f==='D'?[[c-1,-1,1-r],[0,-1,0]]:f==='F'?[[c-1,1-r,1],[0,0,1]]:f==='B'?[[1-c,1-r,-1],[0,0,-1]]:f==='R'?[[1,1-r,1-c],[1,0,0]]:[[-1,1-r,c-1],[-1,0,0]]}
+function tf(o,ang,a){const[x,y,z]=o.p,[nx,ny,nz]=o.n,h=S/2+(o.l?1:0);
+ const ori=nz===1?'':nz===-1?'rotateY(180deg)':nx===1?'rotateY(90deg)':nx===-1?'rotateY(-90deg)':ny===1?'rotateX(90deg)':'rotateX(-90deg)';
+ const r=a?`rotate3d(${a[0]},${-a[1]},${a[2]},${ang}deg) `:'';
+ return `${r}translate3d(${x*S}px,${-y*S}px,${z*S}px) translate3d(${nx*h}px,${-ny*h}px,${nz*h}px) ${ori}`}
+function build3d(force){if(busy||(!force&&moves.length&&$('play').style.display==='block'))return;
+ cube3.innerHTML='';all=[];
+ for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++)[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].forEach(n=>all.push({p:[x,y,z],n,e:mk('d')}));
+ for(let i=0;i<54;i++){const[p,n]=pn(i/9|0,i%9),v=grid[i];all.push({p,n,l:1,e:mk('s',v?cols[v]:'#777')})}
+ all.forEach(o=>o.e.style.transform=tf(o))}
+function rot(v,a,q){const c=[a[1]*v[2]-a[2]*v[1],a[2]*v[0]-a[0]*v[2],a[0]*v[1]-a[1]*v[0]],d=a[0]*v[0]+a[1]*v[1]+a[2]*v[2];
+ return v.map((_,i)=>Math.round(-q*c[i]+a[i]*d)+0)}
+function turn(mv,dir){const a=AX[mv[0]],qt=(mv[1]==='2'?2:1)*(mv[1]==="'"?-1:1)*dir,
+ lay=all.filter(o=>o.p[0]*a[0]+o.p[1]*a[1]+o.p[2]*a[2]===1);busy=true;const t0=performance.now(),D=140+Math.abs(qt)*160;
+ (function fr(t){const k=Math.min(1,(t-t0)/D),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  lay.forEach(o=>o.e.style.transform=tf(o,qt*90*e,a));
+  if(k<1)requestAnimationFrame(fr);
+  else{for(let i=0;i<Math.abs(qt);i++)lay.forEach(o=>{o.p=rot(o.p,a,Math.sign(qt));o.n=rot(o.n,a,Math.sign(qt))});
+   all.forEach(o=>o.e.style.transform=tf(o));busy=false}})(t0)}
+stage.onpointerdown=e=>{dr=[e.clientX,e.clientY];stage.setPointerCapture(e.pointerId)};
+stage.onpointermove=e=>{if(!dr)return;vy+=(e.clientX-dr[0])*.6;vx=Math.max(-80,Math.min(80,vx-(e.clientY-dr[1])*.6));dr=[e.clientX,e.clientY];view()};
+stage.onpointerup=stage.onpointercancel=()=>{dr=null};
+$('bAuto').onclick=()=>{const b=$('bAuto');if(tm){clearInterval(tm);tm=null;b.textContent='▶ Otomatis';return}
+ b.textContent='⏸ Jeda';tm=setInterval(()=>{if(mi>=moves.length){clearInterval(tm);tm=null;b.textContent='▶ Otomatis';return}step(1)},700)};
+view();
+$('bNext').onclick=()=>step(1);$('bPrev').onclick=()=>step(-1);
+reset();
+</script>
+</body>
+</html>
